@@ -1,0 +1,164 @@
+Crear la red VPC
+gcloud compute networks create red-biblioteca --subnet-mode=custom --project=amazing-chalice-510915-r4
+
+Crear la subred
+
+gcloud compute networks subnets create subred-biblioteca --network=red-biblioteca --region=us-central1 --range=10.30.0.0/24 --project=amazing-chalice-510915-r4
+
+Crear la VM
+gcloud compute instances create vm-biblioteca --zone=us-central1-a --machine-type=e2-micro --subnet=subred-biblioteca --image-family=debian-12 --image-project=debian-cloud --tags=http-biblioteca,ssh-biblioteca --project=amazing-chalice-510915-r4
+
+
+
+REGLAS FIREWALL
+HTTP público — puerto 80
+
+gcloud compute firewall-rules create permitir-http-biblioteca --project=amazing-chalice-510915-r4 --network=red-biblioteca --direction=INGRESS --priority=1000 --allow=tcp:80 --source-ranges=0.0.0.0/0 --target-tags=http-biblioteca
+
+
+SSH directo desde el navegador — puerto 22
+
+gcloud compute firewall-rules create permitir-ssh-biblioteca --project=amazing-chalice-510915-r4 --network=red-biblioteca --direction=INGRESS --priority=1000 --allow=tcp:22 --source-ranges=0.0.0.0/0 --target-tags=ssh-biblioteca
+
+Aplica las etiquetas a la VM
+gcloud compute instances add-tags vm-biblioteca --project=amazing-chalice-510915-r4 --zone=us-central1-a --tags=http-biblioteca,ssh-biblioteca
+
+Clickeamos en el SSH
+
+INSTALACIONES OFICIALES:
+hostname
+sudo apt update
+sudo apt install -y apache2 git
+sudo systemctl enable --now apache2
+systemctl is-active apache2
+
+DESCARGAR REPOSITORIO GIT:
+
+git clone https://github.com/Yionel-Iparraguirre/myblog-personal.git myblog-personal
+ls -la myblog-personal
+
+
+MOVER TODA LA CARPERTA A ESE ESPACIO EN APACHE
+sudo cp -r myblog-personal/* /var/www/html/
+
+DANDOLE CLICK A LA IP EXTERNA DEBERIA VERSE YA LA PAGINA
+
+Crea el disco en Cloud Shell
+gcloud compute disks create disco-biblioteca --size=20GB --type=pd-standard --zone=us-central1-a --project=amazing-chalice-510915-r4
+
+Conectar a la VM desde Cloud Shell
+
+gcloud compute instances attach-disk vm-biblioteca --disk=disco-biblioteca --device-name=datos-biblioteca --zone=us-central1-a --project=amazing-chalice-510915-r4
+
+AHORA DENTRO DE LA MAQUINA VIRTUAL
+ls -l /dev/disk/by-id/google-datos-biblioteca
+lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
+sudo wipefs -n /dev/disk/by-id/google-datos-biblioteca
+
+Formatea en ext4 y monta el disco
+sudo mkfs.ext4 /dev/disk/by-id/google-datos-biblioteca
+sudo mkdir -p /mnt/mydisk
+sudo mount /dev/disk/by-id/google-datos-biblioteca /mnt/mydisk
+
+
+findmnt --mountpoint /mnt/mydisk
+df -h /mnt/mydisk
+lsblk -f
+
+Si te piden que siga montado después de reiniciar
+Abre el archivo de montajes de Debian:
+
+5. Si te piden que siga montado después de reiniciar
+Abre el archivo de montajes de Debian:
+
+sudo nano /etc/fstab
+
+Agrega esta línea una sola vez al final:
+
+/dev/disk/by-id/google-datos-biblioteca /mnt/mydisk ext4 defaults,nofail 0 2
+
+Guarda con Ctrl+O, Enter y Ctrl+X. Después verifica la configuración:
+
+sudo findmnt --verify
+
+
+
+Crea el dashboard y agrega las métricas de la VM
+1. En el buscador de Google Cloud, escribe Dashboards y abre el resultado de Monitoring.
+2. Pulsa Crear dashboard y ponle Biblioteca - Estado del portal.
+3. Pulsa Agregar widget → Métrica y elige un gráfico de líneas.
+4. En Seleccionar una métrica, busca CPU utilization o Utilización de CPU. Elige la que corresponde a VM Instance.
+5. En Agregar filtro, selecciona instance_name, el operador = y el valor vm-biblioteca. Ponle al gráfico el título CPU de la biblioteca y pulsa Aplicar.
+6. Agrega otro widget de la misma manera. Busca Received bytes o Bytes recibidos, selecciona el resultado de VM Instance y vuelve a filtrar por vm-biblioteca. Ponle Tráfico recibido por la VM.
+
+Agregar gráficos a un dashboard · Métricas de Compute Engine
+Activa los registros de flujo
+1. Busca Redes de VPC → red-biblioteca y abre subred-biblioteca.
+2. Pulsa Editar, activa Registros de flujo (Flow logs) y guarda. Si ya están activos, sigue al siguiente paso.
+3. Abre el portal desde su IP externa y navega por él para generar tráfico. Activar registros de flujo de una subred
+
+Convierte los registros en un gráfico
+1. Busca Explorador de registros (Logs Explorer), dentro de Logging.
+2. En Todos los recursos, elige Subred (Subnetwork), selecciona subred-biblioteca y pulsa Aplicar.
+3. En Todos los nombres de registro, selecciona Compute Engine → vpc_flows. Pulsa Ejecutar consulta. Comprueba que veas entradas de la subred. Si acabas de activar los registros, espera unos minutos.
+4. En Resultados de la consulta, pulsa Crear métrica. Elige Contador, ponle flujos_biblioteca y crea la métrica.
+5. Ve a Logging → Métricas basadas en registros. En el menú ⋮ de flujos_biblioteca, elige Ver en el Explorador de métricas.
+6. Pulsa Guardar como → Gráfico de dashboard, selecciona Biblioteca - Estado del portal y titúlalo Flujos de la subred.
+
+Vuelve a navegar por el portal después de crear el contador para que acumule datos. Este gráfico cuenta registros de flujo de la subred. El de Bytes recibidos mide el volumen de tráfico que recibe la VM. 
+
+3. Registra tu Gmail como canal de notificación
+
+1. Busca Alertas y abre el resultado de Monitoring.
+2. Pulsa Editar canales de notificación.
+3. En Correo electrónico, pulsa Agregar nuevo.
+4. Escribe tu dirección de Gmail y dale un nombre fácil de reconocer, como Gmail biblioteca. Pulsa Guardar. Configurar un canal de correo
+
+
+4. Crea el chequeo HTTP y vincula la alerta
+
+1. Busca Verificaciones de tiempo de actividad (Uptime checks) y pulsa Crear verificación.
+2. En el destino, completa estos campos:
+   Campo	Valor
+   Protocolo	HTTP
+   Tipo de recurso	URL
+   Host	La IP externa de vm-biblioteca, escrita como número, sin http://
+   Ruta	/
+   Puerto	80, en Más opciones del destino si aparece allí
+   Frecuencia	1 minuto para el ensayo
+3. Pulsa Continuar. Deja los requisitos de respuesta predeterminados y continúa a Notificaciones.
+4. Activa Crear una alerta, elige el canal Gmail biblioteca y ponle a la política el nombre Biblioteca - Portal caído. Si el ingeniero te da una duración, usa la suya.
+5. En la última pantalla, llama al chequeo Portal biblioteca HTTP. Pulsa Probar. Si la prueba es exitosa, pulsa Crear.
+
+5. Comprueba que llegue a Gmail sin salir de la interfaz
+
+1. Espera a que el chequeo aparezca saludable.
+2. Abre en tu navegador http://TU_IP_EXTERNA/prueba-gmail-404 y confirma que esa ruta muestre 404 / Not Found.
+3. En Verificaciones de tiempo de actividad → Portal biblioteca HTTP → Editar, cambia temporalmente la ruta de / a /prueba-gmail-404 y guarda.
+4. Espera a que se cumpla la duración de la política. Revisa Monitoring → Alertas → Incidentes y tu Gmail. Si ves el incidente pero no encuentras el correo, revisa el canal que seleccionaste y la carpeta de Spam.
+5. Vuelve a poner la ruta /, guarda y comprueba que el chequeo regrese a saludable. Así pruebas el correo sin apagar la VM ni interrumpir la portada del portal. Editar y comprobar una verificación
+
+
+OBTENER LA IP:
+
+Clona el repositorio
+cd ~
+git clone https://github.com/Yionel-Iparraguirre/myblog-personal.git blog-appengine-ensayo
+cd ~/blog-appengine-ensayo
+ls
+
+2. Traer el Yaml con raw
+
+wget -O app.yaml "https://raw.githubusercontent.com/Yionel-Iparraguirre/practicas-noticias/refs/heads/main/app.yaml"
+cat app.yaml
+ls -l app.yaml index.html styles.css script.js
+ls assets
+
+
+3. Publica en el proyecto de App Engine que te asignen
+gcloud app describe --project=amazing-chalice-510915-r4
+gcloud app deploy app.yaml --project=amazing-chalice-510915-r4
+
+
+4. Obtén el enlace y comprueba el sitio
+gcloud app browse --no-launch-browser --project=amazing-chalice-510915-r4
